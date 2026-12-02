@@ -43,30 +43,38 @@ the visualization. -->
 
 *Same five parts, in the same order.*
 
-
-## Seasonal Hail Exposure
-
-The client question is, “How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?” Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. The following visualization shows the average daily frequency of reported hail events by month and state from {python} start_year to {python} end_year, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
-
-```{python, echo=FALSE}
-#| label: fig-hail-seasonality
-#| fig-cap: "Average daily hail event frequency by month and state, 1996–2025."
-#| echo: false
+```{python}
+#| label: setup
+#| include: false
 
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
 from plotnine import (
-    ggplot, aes, geom_tile, scale_fill_gradient,
-    scale_x_continuous, scale_y_discrete,
+    ggplot, aes, geom_tile, geom_area, geom_line, geom_point,
+    geom_col, geom_text, geom_label, coord_flip,
+    scale_fill_gradient, scale_fill_manual,
+    scale_x_continuous, scale_y_continuous, scale_y_discrete,
     labs, theme_minimal, theme, element_text
 )
 
 from course_db import connect
 
-from datetime import date, datetime, timedelta, timezone
+# Resolve repository root regardless of whether Quarto renders from root or reports/
+repo_root = Path.cwd().parent if Path.cwd().name == "reports" else Path.cwd()
+```
 
+## Seasonal Hail Exposure
+
+**Client question:** *How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?*
+
+ Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from `{python} start_year` to `{python} end_year`, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
+
+```{python, echo=FALSE}
+#| label: fig-hail-seasonality
+#| fig-cap: "Average daily hail event frequency by month and state, 1996–2025."
+#| echo: false
 # Last 30 complete calendar years
 end_year = date.today().year - 1
 start_year = 1996
@@ -278,7 +286,7 @@ comparison["spring_vs_winter"] = (
 )
 ```
 
-As mentioned above, the visualization highlights where and when hail events are more frequent across our target states. Darker colors indicate a higher frequency of reported hail events for that state and month after accounting for land area. As of December 1, 2026, the results show that May is the peak month for six of the eight states, with Alabama and Louisiana instead peaking in April.
+We highlight where and when hail events are more frequent across our target states. Darker colors indicate a higher frequency of reported hail events for that state and month after accounting for land area. As of December 1, 2026, the results show that May is the peak month for six of the eight states, with Alabama and Louisiana instead peaking in April.
 
 One interesting finding is that North Carolina and South Carolina have higher normalized daily hail frequencies in May than Texas, despite Texas having substantially more reported hail events overall. In May, North Carolina averages `{python} round(float(may.loc["NC", metric]), 3)` hail events per day per 10,000 square miles, compared with `{python} round(float(may.loc["SC", metric]), 3)` in South Carolina and `{python} round(float(may.loc["TX", metric]), 3)` in Texas. This means that North Carolina's normalized frequency was approximately `{python} f"{nc_vs_tx:.2f}"` times that of Texas, while South Carolina's was `{python} f"{sc_vs_tx:.2f}"` times that of Texas. If we had only examined raw event counts, Texas would have appeared to experience the most hail activity, but accounting for land area gives us a different perspective on the geographic distribution of these events.
 
@@ -286,4 +294,233 @@ Looking at the seasonal patterns more broadly, spring (March–May) has substant
 
 These findings provide some insight into how insurers might account for seasonal weather risk when pricing homeowners insurance. Although homeowners insurance premiums are generally determined over an annual coverage period rather than adjusted each month, understanding when and where hail events are most frequent could help insurers better estimate expected losses and evaluate regional exposure. The differences between states also show why relying only on total event counts may not provide the full picture. While we have approximately 30 years of historical data, it could also be useful to examine a shorter, more recent period to determine whether these seasonal patterns have changed over time.
 
-The main caveat with this analysis is that we are looking only at the frequency of reported hail events, not the damage associated with them. A state with more frequent hail events does not necessarily experience greater insured losses, since hail severity, property values, and the number of insured properties also matter. Additionally, our analysis is geographically limited to eight states rather than the entire United States, so other regions may exhibit different seasonal patterns. In future analyses, we could expand the geographic scope or apply a similar approach to other severe weather events by changing the event-type filter in our query.
+**Caveat:** The main caveat with this analysis is that we are looking only at the frequency of reported hail events, not the damage associated with them. A state with more frequent hail events does not necessarily experience greater insured losses, since hail severity, property values, and the number of insured properties also matter. Additionally, our analysis is geographically limited to eight states rather than the entire United States, so other regions may exhibit different seasonal patterns. In future analyses, we could expand the geographic scope or apply a similar approach to other severe weather events by changing the event-type filter in our query.
+
+**Source:** `sql/queries/qNN-....sql`, data through [date].
+
+```{python}
+#| label: data-q3
+#| include: false
+
+# 1. Query the database by reading from sql/queries/
+query_q3 = (repo_root / "sql/queries/q10-billion-dollar-storms-decade.sql").read_text()
+
+with connect(team="prancer", autocommit=True) as conn:
+    with conn.cursor() as cur:
+        cur.execute(query_q3)
+        df_q3 = pd.DataFrame(
+            cur.fetchall(),
+            columns=[col.name for col in cur.description]
+        )
+
+# 2. Prepare numeric types and summary variables for writing
+df_q3["period_order"] = df_q3["period_order"].astype(int)
+df_q3["billion_dollar_episodes"] = df_q3["billion_dollar_episodes"].astype(int)
+df_q3["episodes_per_year"] = df_q3["episodes_per_year"].astype(float)
+df_q3["total_damage_billions"] = df_q3["total_damage_billions"].astype(float)
+
+df_q3 = df_q3.sort_values("period_order").reset_index(drop=True)
+
+q3_first = df_q3.iloc
+q3_mid = df_q3.iloc
+q3_last = df_q3.iloc
+
+q3_total_eps = int(df_q3["billion_dollar_episodes"].sum())
+q3_overall_pct = (
+    (q3_last["billion_dollar_episodes"] - q3_first["billion_dollar_episodes"])
+    / q3_first["billion_dollar_episodes"]
+    * 100
+)
+q3_rebound_pct = (
+    (q3_last["billion_dollar_episodes"] - q3_mid["billion_dollar_episodes"])
+    / q3_mid["billion_dollar_episodes"]
+    * 100
+)
+q3_newest_date = str(df_q3["newest_event_date"].max())
+```
+
+## Billion-dollar storm episodes rose `{python} f"{q3_overall_pct:.0f}"`% from `{python} int(q3_first['billion_dollar_episodes'])` in `{python} q3_first['decade_period']` to `{python} int(q3_last['billion_dollar_episodes'])` in `{python} q3_last['decade_period']`
+
+**Client question:** *Is there a trend in billion-dollar storm events per decade?*
+
+```{python}
+#| label: fig-billion-dollar-decade
+#| fig-cap: "Billion-dollar storm episodes across three complete 10-year periods (1996–2005, 2006–2015, and 2016–2025) in the eight target states."
+#| echo: false
+
+df_q3_plot = df_q3.copy()
+df_q3_plot["x_pos"] = list(range(len(df_q3_plot)))
+
+df_q3_plot["point_label"] = df_q3_plot.apply(
+    lambda r: (
+        f"{int(r['billion_dollar_episodes'])} episodes ({r['episodes_per_year']:.1f}/yr)\n"
+        f"${r['total_damage_billions']:.1f}B nominal damage"
+    ),
+    axis=1
+)
+
+df_q3_plot["label_y"] = [
+    df_q3_plot.loc[0, "billion_dollar_episodes"] + 2.5,
+    df_q3_plot.loc[1, "billion_dollar_episodes"] - 2.8,
+    df_q3_plot.loc[2, "billion_dollar_episodes"] + 2.5
+]
+
+callout_q3 = pd.DataFrame({
+    "x": [1.38],
+    "y": [(df_q3_plot.loc[1, "billion_dollar_episodes"] + df_q3_plot.loc[2, "billion_dollar_episodes"]) / 2 + 3.5],
+    "text": [f"+{q3_rebound_pct:.0f}% surge after\n2006–2015 lull"]
+})
+
+plot_q3 = (
+    ggplot(df_q3_plot, aes(x="x_pos", y="billion_dollar_episodes"))
+    + geom_area(fill="#edf3fa", alpha=0.85)
+    + geom_line(color="#17649a", size=1.4)
+    + geom_point(color="#17649a", size=4.5)
+    + geom_text(
+        aes(y="label_y", label="point_label"),
+        color="#17649a",
+        size=9,
+        fontweight="bold"
+    )
+    + geom_label(
+        data=callout_q3,
+        mapping=aes(x="x", y="y", label="text"),
+        fill="#fff5f5",
+        color="#b03a2e",
+        size=8.5,
+        fontweight="bold"
+    )
+    + scale_x_continuous(
+        breaks=,
+        labels=df_q3_plot["decade_period"].tolist(),
+        limits=(-0.35, 2.35)
+    )
+    + scale_y_continuous(
+        limits=(0, max(df_q3_plot["billion_dollar_episodes"]) * 1.35)
+    )
+    + labs(
+        title="Billion-Dollar Storm Episodes Across Eight States by Decade",
+        subtitle="10-year count of NOAA storm episodes exceeding $1B combined property and crop damage, 1996–2025",
+        x="10-Year Period",
+        y="Billion-Dollar Storm Episodes"
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(12, 5),
+        axis_text_x=element_text(rotation=0, size=10, weight="bold")
+    )
+)
+
+plot_q3
+```
+
+STUFF STUFF 
+
+**Caveat:** 
+
+**Source:** 
+
+
+```{python}
+#| label: data-q4
+#| include: false
+
+# 1. Query the database
+query_q4 = (repo_root / "sql/queries/q11-under-counted-damage-deaths.sql").read_text()
+
+with connect(team="prancer", autocommit=True) as conn:
+    with conn.cursor() as cur:
+        cur.execute(query_q4)
+        df_q4 = pd.DataFrame(
+            cur.fetchall(),
+            columns=[col.name for col in cur.description]
+        )
+
+# 2. Prepare numeric types and summary variables for heading + prose
+for col in ["event_count", "total_deaths", "death_rank", "damage_rank", "rank_gap"]:
+    df_q4[col] = df_q4[col].astype(int)
+for col in ["total_property_damage_millions", "damage_per_death_usd"]:
+    df_q4[col] = df_q4[col].astype(float)
+
+q4_first = df_q4.iloc
+q4_second = df_q4.iloc
+q4_third = df_q4.iloc
+
+q4_top3 = df_q4.head(3)
+q4_top3_deaths = int(q4_top3["total_deaths"].sum())
+q4_top3_dmg_m = float(q4_top3["total_property_damage_millions"].sum())
+q4_median_dmg_per_death_m = float(df_q4["damage_per_death_usd"].median() / 1e6)
+q4_newest_date = str(df_q4["newest_event_date"].max())
+```
+
+## `{python} q4_first['event_type']` (#`{python} int(q4_first['death_rank'])` in deaths, #`{python} int(q4_first['damage_rank'])` in property damage) averages $`{python} f"{int(q4_first['damage_per_death_usd']):,}"` per fatality across `{python} int(q4_first['total_deaths'])` deaths
+
+**Client question:** *Which storm types are consistently under-counted in property damage relative to the deaths they cause?*
+
+```{python}
+#| label: fig-undercounted-deaths
+#| fig-cap: !expr f"Top 10 NOAA event types with the lowest property damage per fatality across the eight target states (minimum 5 deaths). Together, {q4_first['event_type']}, {q4_second['event_type']}, and {q4_third['event_type']} caused {q4_top3_deaths:,} combined deaths on just ${q4_top3_dmg_m:.2f}M in total property damage."
+#| echo: false
+
+top10_q4 = df_q4.head(10).copy()
+top10_q4["damage_k"] = top10_q4["damage_per_death_usd"] / 1e3
+top10_q4["tier"] = top10_q4["damage_per_death_usd"].apply(
+    lambda v: "Under $10k / death" if v < 10000 else "$10k+ / death"
+)
+top10_q4["bar_label"] = top10_q4.apply(
+    lambda r: (
+        f" ${int(r['damage_per_death_usd']):,}/death · {int(r['total_deaths'])} deaths "
+        f"(Death #{int(r['death_rank'])} vs. Dmg #{int(r['damage_rank'])})"
+    ),
+    axis=1
+)
+
+# Order bars from lowest damage per death at top to highest at bottom
+ordered_types = top10_q4["event_type"].tolist()[::-1]
+top10_q4["event_type"] = pd.Categorical(
+    top10_q4["event_type"],
+    categories=ordered_types,
+    ordered=True
+)
+
+plot_q4 = (
+    ggplot(top10_q4, aes(x="event_type", y="damage_k", fill="tier"))
+    + geom_col(width=0.62)
+    + geom_text(
+        aes(label="bar_label"),
+        ha="left",
+        size=8.5,
+        color="#1f2d3d"
+    )
+    + coord_flip()
+    + scale_fill_manual(
+        values={
+            "Under $10k / death": "#b03a2e",
+            "$10k+ / death": "#17649a"
+        }
+    )
+    + scale_y_continuous(
+        limits=(0, max(top10_q4["damage_k"]) * 1.55),
+        labels=lambda vals: [f"${int(v):,}k" for v in vals]
+    )
+    + labs(
+        title="Property Damage per Fatality Across Eight Target States",
+        subtitle="Top 10 storm types with lowest property damage per death (minimum 5 deaths, 1996–2026)",
+        x="Storm Type",
+        y="Property Damage per Fatality ($ Thousands, Nominal USD)",
+        fill="Damage-to-Fatality Tier"
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(12, 5),
+        legend_position="top",
+        axis_text_y=element_text(rotation=0)
+    )
+)
+
+plot_q4
+```
+
+**Caveat:**
+
+**Source:**
