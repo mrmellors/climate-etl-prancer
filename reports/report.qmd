@@ -1,6 +1,5 @@
 ---
-title: "[The client decision this report supports]"
-subtitle: "[team] · data through [newest date in the database]"
+title: "Informing P&C Insurance Pricing and Underwriting Through Historical Weather Risk"
 format:
   html:
     embed-resources: true
@@ -8,40 +7,6 @@ jupyter: python3
 execute:
   echo: false
 ---
-
-<!--
-What goes here: your Part II report. A summary, then one section per client
-visualization, each with the same five parts in the same order. Where possible, the
-numbers come from your database through code in this file, using the queries in
-sql/queries/. If you type a number in, say where it came from. Code stays hidden
-(echo: false).
-
-Limit: 2,500 words, not counting code or tables. We stop reading at the limit.
-Render with quarto render reports/report.qmd and commit the HTML.
-Delete these notes before you tag handoff.
--->
-
-## Summary
-
-*Three sentences or fewer: the client's decision, what the evidence shows, and the main
-limit on it.*
-
-## [The takeaway, as a sentence with its number]
-
-**Client question:** *one sentence, in the client's words.*
-
-<!-- Code chunk: read the query from sql/queries/, run it against your schema, and draw
-the visualization. -->
-
-*What the reader should see, and the numbers behind it, each with its row unit.*
-
-**Caveat:** *one sentence: the limit that matters most for this result.*
-
-**Source:** `sql/queries/qNN-....sql`, data through [date].
-
-## [The next takeaway]
-
-*Same five parts, in the same order.*
 
 ```{python}
 #| label: setup
@@ -63,7 +28,549 @@ from course_db import connect
 
 # Resolve repository root regardless of whether Quarto renders from root or reports/
 repo_root = Path.cwd().parent if Path.cwd().name == "reports" else Path.cwd()
+
+# Retrieve the newest observation date
+with connect(team="prancer", autocommit=True) as conn:
+    newest_date = conn.execute("""
+        SELECT MAX(begin_ts)::date
+        FROM prancer.storm_events;
+    """).fetchone()[0]
+
+newest_date = newest_date.strftime("%B %d, %Y")
 ```
+
+::: {.subtitle}
+Team Prancer · Eight target states · Storm event data through `{python} newest_date`
+:::
+
+## Summary
+
+To inform P&C insurance pricing and underwriting across eight southern and eastern states, we examine historical weather frequency, financial severity, seasonal exposure, and mortality. Our findings highlight the concentration of property losses among extreme hurricane and flood episodes, distinct geographic and seasonal patterns in hail exposure, a recent resurgence in billion-dollar storm episodes, and hazards whose reported property damage understates their human impact. These findings should inform risk assessments alongside other measures of exposure, as NOAA damage estimates are not adjusted for inflation and do not directly represent insured losses.
+
+```{python}
+#| label: data-q1
+#| include: false
+
+import numpy as np
+
+from plotnine import (
+    ggplot, aes, geom_col, geom_text, geom_hline,
+    geom_line, geom_point, geom_label,
+    coord_flip, scale_y_continuous, scale_x_continuous,
+    scale_fill_manual, position_dodge, labs,
+    theme_minimal, theme, element_text
+)
+
+# 1. Query the database
+query_q1 = (repo_root / "sql/queries/q12-flood-damage-frequency-severity-state.sql").read_text()
+
+with connect(team="prancer", autocommit=True) as conn:
+    with conn.cursor() as cur:
+        cur.execute(query_q1)
+        df_q1 = pd.DataFrame(
+            cur.fetchall(),
+            columns=[col.name for col in cur.description]
+        )
+
+# 2. Prepare numeric types
+df_q1["period_order"] = df_q1["period_order"].astype(int)
+df_q1["event_count"] = df_q1["event_count"].astype(int)
+df_q1["episode_damage_usd"] = (
+    df_q1["episode_damage_usd"].astype(float)
+)
+
+# 3. Summarize flood frequency and severity by state and decade
+q1_flood = df_q1[df_q1["peril"] == "Flood"].copy()
+
+q1_state = (
+    q1_flood
+    .groupby(
+        ["state_abbr", "decade_period", "period_order"],
+        as_index=False
+    )
+    .agg(
+        flood_episodes=("episode_id", "nunique"),
+        total_damage_usd=("episode_damage_usd", "sum")
+    )
+)
+
+q1_state["mean_damage_per_episode"] = (
+    q1_state["total_damage_usd"]
+    / q1_state["flood_episodes"]
+)
+
+# 4. Compare the earliest and most recent decades
+q1_early = q1_state[q1_state["period_order"] == 1].copy()
+q1_recent = q1_state[q1_state["period_order"] == 3].copy()
+
+q1_change = q1_early.merge(
+    q1_recent,
+    on="state_abbr",
+    suffixes=("_early", "_recent"),
+    validate="one_to_one"
+)
+
+# Verify that all eight target states are represented
+assert len(q1_change) == 8
+
+# 5. Calculate changes in damage, frequency, and severity
+q1_change["damage_change_b"] = (
+    q1_change["total_damage_usd_recent"]
+    - q1_change["total_damage_usd_early"]
+) / 1e9
+
+q1_change["frequency_change"] = (
+    q1_change["flood_episodes_recent"]
+    - q1_change["flood_episodes_early"]
+)
+
+q1_change["severity_change"] = (
+    q1_change["mean_damage_per_episode_recent"]
+    - q1_change["mean_damage_per_episode_early"]
+)
+
+# 6. Decompose changes in flood damage
+q1_change["frequency_effect_b"] = (
+    q1_change["frequency_change"]
+    * (
+        q1_change["mean_damage_per_episode_early"]
+        + q1_change["mean_damage_per_episode_recent"]
+    ) / 2
+) / 1e9
+
+q1_change["severity_effect_b"] = (
+    q1_change["severity_change"]
+    * (
+        q1_change["flood_episodes_early"]
+        + q1_change["flood_episodes_recent"]
+    ) / 2
+) / 1e9
+
+q1_change["driver"] = np.select(
+    [
+        np.isclose(
+            q1_change["frequency_effect_b"],
+            q1_change["severity_effect_b"]
+        ),
+        q1_change["frequency_effect_b"]
+        > q1_change["severity_effect_b"]
+    ],
+    ["Equal contributions", "Frequency"],
+    default="Severity"
+)
+
+# Verify the decomposition
+assert np.allclose(
+    q1_change["damage_change_b"],
+    q1_change["frequency_effect_b"]
+    + q1_change["severity_effect_b"]
+)
+
+q1_change = q1_change.sort_values(
+    "damage_change_b",
+    ascending=False
+).reset_index(drop=True)
+
+# 7. Aggregate hurricane and flood records by episode
+q1_episodes = (
+    df_q1
+    .groupby("episode_id", as_index=False)
+    .agg(
+        episode_damage_usd=("episode_damage_usd", "sum"),
+        episode_date=("episode_date", "min")
+    )
+)
+
+q1_episodes = q1_episodes.sort_values(
+    ["episode_damage_usd", "episode_id"],
+    ascending=[False, True]
+).reset_index(drop=True)
+
+q1_total_episodes = len(q1_episodes)
+q1_total_damage = float(q1_episodes["episode_damage_usd"].sum())
+
+assert q1_total_episodes > 0
+assert q1_total_damage > 0
+
+# 8. Calculate cumulative loss concentration
+q1_episodes["episode_rank"] = np.arange(
+    1, q1_total_episodes + 1
+)
+
+q1_episodes["episode_share_pct"] = (
+    q1_episodes["episode_rank"]
+    / q1_total_episodes * 100
+)
+
+q1_episodes["cumulative_damage_pct"] = (
+    q1_episodes["episode_damage_usd"].cumsum()
+    / q1_total_damage * 100
+)
+
+# 9. Isolate the most damaging 1%, 5%, and 10%
+q1_n_top1 = max(1, int(np.ceil(q1_total_episodes * 0.01)))
+q1_n_top5 = max(1, int(np.ceil(q1_total_episodes * 0.05)))
+q1_n_top10 = max(1, int(np.ceil(q1_total_episodes * 0.10)))
+
+q1_top1_share = (
+    q1_episodes.head(q1_n_top1)["episode_damage_usd"].sum()
+    / q1_total_damage * 100
+)
+
+q1_top5_share = (
+    q1_episodes.head(q1_n_top5)["episode_damage_usd"].sum()
+    / q1_total_damage * 100
+)
+
+q1_top10_share = (
+    q1_episodes.head(q1_n_top10)["episode_damage_usd"].sum()
+    / q1_total_damage * 100
+)
+
+# 10. Identify the episodes accounting for half of all losses
+q1_half = q1_episodes[
+    q1_episodes["cumulative_damage_pct"] >= 50
+].iloc[0]
+
+q1_half_n = int(q1_half["episode_rank"])
+q1_half_pct = float(q1_half["episode_share_pct"])
+
+# 11. Prepare summary variables for inline reporting
+q1_first = q1_change.iloc[0]
+q1_second = q1_change.iloc[1]
+q1_third = q1_change.iloc[2]
+
+q1_increased = q1_change[
+    q1_change["damage_change_b"] > 0
+]
+
+q1_frequency_states = int(
+    (q1_increased["driver"] == "Frequency").sum()
+)
+
+q1_severity_states = int(
+    (q1_increased["driver"] == "Severity").sum()
+)
+
+q1_frequency_names = ", ".join(
+    q1_increased.loc[
+        q1_increased["driver"] == "Frequency", "state_abbr"
+    ].tolist()
+)
+
+q1_severity_names = ", ".join(
+    q1_increased.loc[
+        q1_increased["driver"] == "Severity", "state_abbr"
+    ].tolist()
+)
+
+q1_newest_date = str(df_q1["newest_event_date"].max())
+```
+
+## The most damaging 1% of hurricane and flood episodes account for `{python} f"{q1_top1_share:.1f}"`% of historical property losses
+
+**Client question:** *Which states saw the biggest rise in flood property damage, and is that rise driven by how often floods happen or how bad they are?*
+
+To distinguish between flood frequency and financial severity, we compare state-level property damage across three complete decades from 1996–2025, focusing on changes between the earliest and most recent periods. We also examine the concentration of historical losses among extreme hurricane and flood episodes.
+
+```{python}
+#| label: fig-flood-damage-state
+#| fig-cap: "Change in nominal flood property damage by state between 1996–2005 and 2016–2025."
+#| out-width: "100%"
+#| echo: false
+
+# 1. Prepare state-level damage changes
+q1_plot = q1_change.copy()
+
+q1_state_order = q1_plot["state_abbr"].tolist()[::-1]
+
+q1_plot["state_abbr"] = pd.Categorical(
+    q1_plot["state_abbr"],
+    categories=q1_state_order,
+    ordered=True
+)
+
+q1_plot["bar_label"] = q1_plot["damage_change_b"].apply(
+    lambda x: f"${x:+,.2f}B"
+)
+
+# 2. Plot changes in flood property damage
+plot_q1_damage = (
+    ggplot(
+        q1_plot,
+        aes(x="state_abbr", y="damage_change_b")
+    )
+    + geom_col(fill="#17649a", width=0.65)
+    + geom_hline(
+        yintercept=0,
+        color="#555555",
+        size=0.5
+    )
+    + geom_text(
+        data=q1_plot[q1_plot["damage_change_b"] >= 0],
+        mapping=aes(label="bar_label"),
+        ha="left",
+        color="#17649a",
+        size=8.5,
+        fontweight="bold"
+    )
+    + geom_text(
+        data=q1_plot[q1_plot["damage_change_b"] < 0],
+        mapping=aes(label="bar_label"),
+        ha="right",
+        color="#17649a",
+        size=8.5,
+        fontweight="bold"
+    )
+    + coord_flip()
+    + scale_y_continuous(
+        labels=lambda vals: [f"${v:,.1f}B" for v in vals],
+        expand=(0.20, 0)
+    )
+    + labs(
+        title="Change in Flood Property Damage by State",
+        subtitle="Comparison of 1996–2005 and 2016–2025 across eight target states",
+        x="State",
+        y="Change in Property Damage (Nominal USD)"
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(8.5, 4.2),
+        axis_text_y=element_text(weight="bold")
+    )
+)
+
+plot_q1_damage
+```
+
+Our analysis identifies `{python} q1_first['state_abbr']` as experiencing the largest change in flood property damage, from $`{python} f"{q1_first['total_damage_usd_early']/1e9:,.2f}"` billion to $`{python} f"{q1_first['total_damage_usd_recent']/1e9:,.2f}"` billion. The next largest changes occurred in `{python} q1_second['state_abbr']` and `{python} q1_third['state_abbr']`, with changes of $`{python} f"{q1_second['damage_change_b']:+,.2f}"` billion and $`{python} f"{q1_third['damage_change_b']:+,.2f}"` billion, respectively. 
+
+
+To understand why flood property damage has changed, we separate the increase in losses into two components: changes in how often floods occur (frequency) and changes in average property damage per flood episode (severity). This allows us to identify whether states are experiencing more frequent flooding, more costly flooding, or a combination of both.
+
+```{python}
+#| label: fig-flood-frequency-severity
+#| fig-cap: "Contribution of changing flood frequency and severity to property damage between 1996–2005 and 2016–2025."
+#| out-width: "100%"
+#| echo: false
+
+# 1. Reshape frequency and severity contributions
+q1_effects = q1_change.melt(
+    id_vars=["state_abbr"],
+    value_vars=[
+        "frequency_effect_b",
+        "severity_effect_b"
+    ],
+    var_name="component",
+    value_name="damage_effect_b"
+)
+
+q1_effects["component"] = q1_effects["component"].map({
+    "frequency_effect_b": "Frequency",
+    "severity_effect_b": "Severity"
+})
+
+# 2. Maintain consistent state ordering
+q1_effects["state_abbr"] = pd.Categorical(
+    q1_effects["state_abbr"],
+    categories=q1_state_order,
+    ordered=True
+)
+
+# 3. Plot frequency and severity contributions
+plot_q1_effects = (
+    ggplot(
+        q1_effects,
+        aes(
+            x="state_abbr",
+            y="damage_effect_b",
+            fill="component"
+        )
+    )
+    + geom_col(
+        position=position_dodge(width=0.8),
+        width=0.7
+    )
+    + geom_hline(
+        yintercept=0,
+        color="#555555",
+        size=0.5
+    )
+    + coord_flip()
+    + scale_fill_manual(
+        values={
+            "Frequency": "#17649a",
+            "Severity": "#b03a2e"
+        }
+    )
+    + scale_y_continuous(
+        labels=lambda vals: [f"${v:,.1f}B" for v in vals]
+    )
+    + labs(
+        title="What Is Driving Changes in Flood Property Damage?",
+        subtitle="Changes attributable to flood frequency and average damage per episode",
+        x="State",
+        y="Contribution to Property Damage Change (Nominal USD)",
+        fill=""
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(8.5, 4.5),
+        axis_text_y=element_text(weight="bold"),
+        legend_position="bottom"
+    )
+)
+
+plot_q1_effects
+```
+
+Positive bars indicate factors contributing to increased property damage, while negative bars indicate factors contributing to reduced losses. In `{python} q1_first['state_abbr']`, flood frequency changed from `{python} int(q1_first['flood_episodes_early'])` to `{python} int(q1_first['flood_episodes_recent'])` episodes, while average property damage per episode changed from $`{python} f"{q1_first['mean_damage_per_episode_early']:,.0f}"` to $`{python} f"{q1_first['mean_damage_per_episode_recent']:,.0f}"`. Of the states experiencing increased property damage, `{python} q1_frequency_states` (`{python} q1_frequency_names`) were primarily frequency-driven, while `{python} q1_severity_states` (`{python} q1_severity_names`) were primarily severity-driven.
+
+For P&C underwriting, increasing frequency suggests a greater volume of potential claims, whereas increasing severity suggests greater financial exposure per flood episode. Distinguishing between these patterns allows insurers to tailor pricing and catastrophe reserves to state-specific risks.
+
+### Concentration of historical losses among extreme episodes
+
+Mean severity can obscure the disproportionate influence of catastrophic episodes. To examine this concentration, we rank hurricane and flood episodes by property damage and calculate their cumulative contribution to historical losses.
+
+```{python}
+#| label: fig-extreme-loss-concentration
+#| fig-cap: "Cumulative share of historical hurricane and flood property damage accounted for by the most damaging episodes across the eight target states, 1996–2025."
+#| out-width: "100%"
+#| echo: false
+
+# 1. Add the origin to the cumulative loss curve
+q1_concentration = pd.concat(
+    [
+        pd.DataFrame({
+            "episode_share_pct": [0.0],
+            "cumulative_damage_pct": [0.0]
+        }),
+        q1_episodes[[
+            "episode_share_pct",
+            "cumulative_damage_pct"
+        ]]
+    ],
+    ignore_index=True
+)
+
+# 2. Identify cumulative losses of extreme episodes
+q1_callouts = pd.DataFrame({
+    "episode_share_pct": [
+        q1_n_top1 / q1_total_episodes * 100,
+        q1_n_top5 / q1_total_episodes * 100,
+        q1_n_top10 / q1_total_episodes * 100
+    ],
+    "cumulative_damage_pct": [
+        q1_top1_share,
+        q1_top5_share,
+        q1_top10_share
+    ],
+    "label": [
+        f"Top 1%: {q1_top1_share:.1f}% of losses",
+        f"Top 5%: {q1_top5_share:.1f}% of losses",
+        f"Top 10%: {q1_top10_share:.1f}% of losses"
+    ]
+})
+
+# 3. Construct an equal-loss reference line
+q1_reference = pd.DataFrame({
+    "episode_share_pct": [0, 100],
+    "cumulative_damage_pct": [0, 100]
+})
+
+# 4. Construct the loss concentration plot
+plot_q1_concentration = (
+    ggplot(
+        q1_concentration,
+        aes(
+            x="episode_share_pct",
+            y="cumulative_damage_pct"
+        )
+    )
+    + geom_line(
+        data=q1_reference,
+        color="#999999",
+        linetype="dashed",
+        size=0.7
+    )
+    + geom_hline(
+        yintercept=50,
+        linetype="dotted",
+        color="#777777",
+        size=0.5
+    )
+    + geom_line(
+        color="#17649a",
+        size=1.5
+    )
+    + geom_point(
+        data=q1_callouts,
+        color="#b03a2e",
+        size=3.5
+    )
+    + geom_label(
+        data=q1_callouts.iloc[[0]],
+        mapping=aes(label="label"),
+        nudge_x=18,
+        nudge_y=-10,
+        fill="#fff5f5",
+        color="#b03a2e",
+        size=8.5,
+        fontweight="bold"
+    )
+    + geom_label(
+        data=q1_callouts.iloc[[1]],
+        mapping=aes(label="label"),
+        nudge_x=24,
+        nudge_y=-2,
+        fill="#edf3fa",
+        color="#17649a",
+        size=8.5
+    )
+    + geom_label(
+        data=q1_callouts.iloc[[2]],
+        mapping=aes(label="label"),
+        nudge_x=30,
+        nudge_y=8,
+        fill="#edf3fa",
+        color="#17649a",
+        size=8.5
+    )
+    + scale_x_continuous(
+        breaks=[0, 10, 25, 50, 75, 100],
+        labels=lambda vals: [f"{v:.0f}%" for v in vals],
+        limits=(0, 100)
+    )
+    + scale_y_continuous(
+        breaks=[0, 25, 50, 75, 100],
+        labels=lambda vals: [f"{v:.0f}%" for v in vals],
+        expand=(0.12, 0)
+    )
+    + labs(
+        title="Concentration of Historical Hurricane and Flood Losses",
+        subtitle="Episodes ranked from highest to lowest reported property damage, 1996–2025",
+        x="Cumulative Share of Episodes",
+        y="Cumulative Share of Property Damage"
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(8.5, 5),
+        axis_title_x=element_text(weight="bold"),
+        axis_title_y=element_text(weight="bold")
+    )
+)
+
+plot_q1_concentration
+```
+
+Across `{python} f"{q1_total_episodes:,}"` recorded hurricane and flood episodes, total property damage amounted to $`{python} f"{q1_total_damage/1e9:,.2f}"` billion. The most damaging 1% of episodes accounted for `{python} f"{q1_top1_share:.1f}"`% of losses, while the top 5% and 10% accounted for `{python} f"{q1_top5_share:.1f}"`% and `{python} f"{q1_top10_share:.1f}"`%, respectively. Just `{python} f"{q1_half_n:,}"` episodes, representing `{python} f"{q1_half_pct:.2f}"`% of recorded episodes, accounted for at least half of historical losses.
+
+For P&C underwriting, increasing frequency may warrant reassessing expected claim volumes, whereas increasing severity and concentrated catastrophic losses may warrant adjustments to coverage limits, catastrophe reserves, and reinsurance arrangements. Underwriters should therefore consider both state-specific flood trends and exposure to extreme losses rather than relying exclusively on historical averages.
+
+**Caveat:** NOAA property damage estimates are recorded in nominal USD without inflation adjustment. We retain a decade-based structure to establish equal-length comparison periods and reduce short-term fluctuations; however, this does not eliminate inflationary effects. Increasing property values, population growth, and reporting practices may also influence observed losses. Additionally, NOAA episode identifiers may not capture the full extent of individual physical storms, and the decomposition describes financial losses rather than establishing causality. Lastly, we focused on data through 2025, because at the time of this report the year 2026 is incomplete and may not yet reflect the full extent of a years reported losses.
+
+**Source:** `sql/queries/q12-flood-damage-frequency-severity-state.sql`, data through `{python} q1_newest_date`.
+
 
 ```{python}
 #| label: set-dates
@@ -79,11 +586,12 @@ if start_date > end_date:
     raise ValueError("start_date must be before end_date")
 ```
 
-## Seasonal Hail Exposure
+## May was the peak month for reported hail frequency in six of our eight target states
 
 **Client question:** *How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?*
 
- Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from `{python} start_year` to `{python} end_year`, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
+Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from `{python} start_year` to `{python} end_year`, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
+
 
 ```{python, echo=FALSE}
 #| label: fig-hail-seasonality
@@ -91,40 +599,8 @@ if start_date > end_date:
 #| out-width: "100%"
 #| echo: false
 # 1. Query the database
-query = """
-WITH state_areas AS (
-    SELECT
-        state,
-        SUM(land_sq_mi) AS land_sq_mi
-    FROM course.counties
-    GROUP BY state
-)
 
-SELECT
-    s.state_abbr,
-    EXTRACT(MONTH FROM e.begin_ts AT TIME ZONE 'UTC')::INT AS month,
-    COUNT(*) AS hail_events,
-    a.land_sq_mi
-FROM prancer.storm_events e
-JOIN prancer.states s
-    ON e.state_fips = s.state_fips
-JOIN state_areas a
-    ON s.state_abbr = a.state
-WHERE e.event_type = 'Hail'
-    AND e.begin_ts >= %s
-    AND e.begin_ts < %s
-    AND s.state_abbr IN (
-        'TX', 'LA', 'AL', 'GA',
-        'FL', 'SC', 'NC', 'VA'
-    )
-GROUP BY
-    s.state_abbr,
-    month,
-    a.land_sq_mi
-ORDER BY
-    s.state_abbr,
-    month;
-"""
+query = (repo_root / "sql/queries/q09-hail-seasonality.sql").read_text()
 
 start_ts = datetime.combine(start_date, datetime.min.time(), timezone.utc)
 end_ts = datetime.combine(
@@ -133,7 +609,7 @@ end_ts = datetime.combine(
 
 with connect(team="prancer", autocommit=True) as conn:
     with conn.cursor() as cur:
-        cur.execute(query, (start_ts, end_ts))
+        cur.execute(query)
         df = pd.DataFrame(
             cur.fetchall(),
             columns=[col.name for col in cur.description]
@@ -299,9 +775,9 @@ Looking at the seasonal patterns more broadly, spring (March–May) has substant
 
 These findings provide some insight into how insurers might account for seasonal weather risk when pricing homeowners insurance. Although homeowners insurance premiums are generally determined over an annual coverage period rather than adjusted each month, understanding when and where hail events are most frequent could help insurers better estimate expected losses and evaluate regional exposure. The differences between states also show why relying only on total event counts may not provide the full picture. While we have approximately 30 years of historical data, it could also be useful to examine a shorter, more recent period to determine whether these seasonal patterns have changed over time.
 
-**Caveat:** The main caveat with this analysis is that we are looking only at the frequency of reported hail events, not the damage associated with them. A state with more frequent hail events does not necessarily experience greater insured losses, since hail severity, property values, and the number of insured properties also matter. Additionally, our analysis is geographically limited to eight states rather than the entire United States, so other regions may exhibit different seasonal patterns. In future analyses, we could expand the geographic scope or apply a similar approach to other severe weather events by changing the event-type filter in our query.
+**Caveat:** This analysis only considers the frequency of reported hail events, not the severity of those events or the resulting property damage, so higher hail frequency does not necessarily mean greater insured losses.
 
-**Source:** `sql/queries/qNN-....sql`, data through [date].
+**Source:** `sql/queries/q09-hail-seasonality.sql`, data through December 31, `{python} end_year`.
 
 ```{python}
 #| label: data-q3

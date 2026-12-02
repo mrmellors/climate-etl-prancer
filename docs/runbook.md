@@ -406,6 +406,95 @@ Team Prancer designed and built the Climate Risk Analytics system and is respons
 | **Client SQL Queries & Validation Tests** | Bruck Setu | `sql/queries/q01`–`q08`, `sql/tests/t01`–`t08` |
 | **Client CLI Report, Integration & Documentation** | Team Prancer collectively | `src/report.py`, `README.md`, `docs/technical-spec.md`, `docs/runbook.md` |
 
+
+## Reports
+
+### Flood Property Damage: Frequency versus Severity
+
+- **Client question:** Which states saw the biggest rise in flood property damage, and is that rise driven by how often floods happen or how bad they are?
+- **Built by:** `reports/report.qmd`, which executes `sql/queries/q12-flood-damage-frequency-severity-state.sql` to calculate state-level flood frequency, average property damage per episode, and changes in total property damage between 1996–2005 and 2016–2025. The analysis also ranks hurricane and flood episodes by property damage to identify the concentration of historical losses among extreme episodes.
+- **Regenerate Command:**
+  ```bash
+  quarto render reports/report.qmd
+  ```
+- **When new data arrive:** Following a successful NOAA Storm Events refresh, rerender the report to retrieve updated records within the analytical date range. The SQL date boundaries must be reviewed when incorporating additional complete decades. State rankings, frequency and severity contributions, cumulative loss percentages, and written statistics are calculated dynamically.
+- **Check after each refresh:**
+  - Ensure all eight target states are represented: Alabama, Florida, Georgia, Louisiana, North Carolina, South Carolina, Texas, and Virginia.
+  - Run `sql/tests/t12-flood-damage-frequency-severity-state.sql` and confirm zero failing rows.
+  - Verify that frequency and severity contributions sum to the observed change in property damage for each state.
+  - Confirm that the cumulative loss concentration curve reaches 100% of episodes and 100% of reported property damage.
+  - Ensure that the analysis retains equal-length comparison periods and acknowledges that damages are recorded in nominal USD without inflation adjustment.
+
+### Seasonal Hail Exposure and Pricing
+
+- **Client question:** How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?
+- **Built by:** `reports/report.qmd`, which executes `sql/queries/q09-hail-seasonality.sql` to calculate monthly hail-event counts by state. The report normalizes these counts by the number of calendar days and state land area to produce average daily reported hail events per 10,000 square miles. Results are displayed using a seasonal heatmap.
+- **Regenerate Command:**
+  ```bash
+  quarto render reports/report.qmd
+  ```
+- **When new data arrive:** Following a NOAA Storm Events refresh, rerender the report to update monthly hail frequencies within the analytical date range. The Python code determines the last complete calendar year dynamically; ensure the SQL date boundaries remain consistent with this reporting period.
+- **Check after each refresh:**
+  - Confirm that all eight states and twelve calendar months are represented, producing 96 state-month combinations.
+  - Verify that monthly event counts are normalized by the correct number of calendar days and state land area.
+  - Ensure that missing state-month combinations are handled appropriately and that land area values are positive.
+  - Review each state's peak hail month and the spring-to-winter frequency comparisons.
+  - Confirm that the written interpretation and section heading remain consistent with the updated results.
+  - Retain the caveat that hail frequency does not directly measure hail severity, property damage, or insured losses.
+
+### Billion-Dollar Storm Episodes by Decade
+
+- **Client question:** Is there a trend in billion-dollar storm events per decade?
+- **Built by:** `reports/report.qmd`, which executes `sql/queries/q10-billion-dollar-storms-decade.sql` to identify NOAA storm episodes with at least $1 billion in combined property and crop damage. The report compares episode counts, annual episode frequencies, and cumulative nominal damages across three complete decades: 1996–2005, 2006–2015, and 2016–2025.
+- **Regenerate Command:**
+  ```bash
+  quarto render reports/report.qmd
+  ```
+- **When new data arrive:** Following a NOAA Storm Events refresh, rerender the report to incorporate any additions or revisions to historical storm records within the analytical period. The fixed decade boundaries should be reviewed before extending the analysis to subsequent decades. Episode counts, annual frequencies, percentage changes, and cumulative damages are calculated dynamically.
+- **Check after each refresh:**
+  - Confirm that the query returns three chronologically ordered, complete 10-year periods.
+  - Verify that qualifying storm episodes incurred at least $1 billion in combined property and crop damage.
+  - Ensure that individual storm episodes are not counted multiple times within a reporting period.
+  - Confirm that annual episode frequency equals the decade's episode count divided by ten.
+  - Review the percentage changes between decades and ensure the written interpretation reflects the updated trend.
+  - Retain the caveat that the billion-dollar threshold and reported damages are expressed in nominal USD without inflation adjustment.
+
+### Property Damage Relative to Storm Fatalities
+
+- **Client question:** Which storm types are consistently under-counted in property damage relative to the deaths they cause?
+- **Built by:** `reports/report.qmd`, which executes `sql/queries/q11-under-counted-damage-deaths.sql` to calculate total property damage, direct and indirect fatalities, property damage per fatality, and differences between mortality and property damage rankings. The report visualizes the ten storm types with the lowest reported property damage per fatality, subject to a minimum of five fatalities.
+- **Regenerate Command:**
+  ```bash
+  quarto render reports/report.qmd
+  ```
+- **When new data arrive:** Following a NOAA Storm Events refresh, rerender the report to update fatality counts, property damage estimates, damage-per-fatality ratios, and storm-type rankings within the query's analytical date range. Review the date filters if extending the reporting period.
+- **Check after each refresh:**
+  - Confirm that each included storm type has at least five recorded fatalities.
+  - Verify that total fatalities include both direct and indirect deaths.
+  - Ensure that property damage per fatality equals total reported property damage divided by total fatalities.
+  - Confirm that the ten displayed storm types are ordered by ascending property damage per fatality.
+  - Review the mortality rankings, property damage rankings, and written interpretations for consistency with the updated results.
+  - Retain the caveat that reported zero property damage may reflect incomplete damage assessments rather than an actual absence of structural losses.
+
+### Report Generation and Maintenance
+
+- **Report file:** `reports/report.qmd`
+- **Output:** `reports/report.html`, a self-contained HTML report containing all four client analyses.
+- **Dependencies:** Python, pandas, NumPy, plotnine, course_db, Quarto, and access to the Prancer database.
+- **Regenerate Complete Report:**
+  ```bash
+  quarto render reports/report.qmd
+  ```
+- **When new data arrive:** Refresh the relevant database tables before rendering the report. The Quarto document executes the SQL queries directly against the Prancer schema, processes the returned data, and regenerates the visualizations and inline statistics. Rerendering the report does not itself refresh the underlying database.
+- **Check after each refresh:**
+  - Confirm that the database connection uses `team="prancer"`.
+  - Ensure that all four analytical sections render successfully.
+  - Verify that the report subtitle reflects the newest recorded storm event date in `prancer.storm_events`.
+  - Confirm that section-specific source dates accurately reflect their analytical coverage.
+  - Review fixed date filters, hardcoded findings, figure captions, and the executive summary for consistency with the updated results.
+  - Confirm that all visualizations, inline statistics, caveats, and source references are displayed correctly in the generated HTML report.
+
+
 ### Receivers — Team Vixen
 
 **Team Vixen** assumes operational ownership of the Climate Risk Analytics system during the **November 23** knowledge-transfer session.
