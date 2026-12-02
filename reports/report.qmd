@@ -428,11 +428,17 @@ plot_q3 = (
 plot_q3
 ```
 
-STUFF STUFF 
+Although seasonal hail patterns can be used to help insurers capture within-year claim activity, underwriting storm events also requires understanding behavior over longer time horizons as large dollar losses may translate to higher premiums. Thus, shifting from seasonal frequency to catastrophe severity on a decades scale, we track the 10-year counts and cumulative nominal cost of storm episodes in the same eight target states that incurred at least $1 billion in total damage. The time window from 1996-2025 provided complete data that allowed for fair splits of the data into three decades: 1996-2005, 2006-2015, and 2016-2025. 
 
-**Caveat:** 
+We see that over this timeline, billion-dollar storm episodes did not follow a clear linear trend, instead resembling a U-shaped trajectory that saw an initial decline and later surge. In 1996-2005, the target region experienced `{python} int(q3_first['billion_dollar_episodes'])` billion-dollar episodes (`{python} f"{q3_first['episodes_per_year']:.1f}"` per year) totaling $`{python} f"{q3_first['total_damage_billions']:.1f}"` billion in nominal damage. Storm frequency then fell in 2006-2015 to `{python} int(q3_mid['billion_dollar_episodes'])` episodes (`{python} f"{q3_mid['episodes_per_year']:.1f}"` per year, totaling $`{python} f"{q3_mid['total_damage_billions']:.1f}"` billion); this behavior was driven by a hurricane lull in the early 2010s.[^1] Subsequently, activity increased again in 2016-2025; frequency surged `{python} f"{q3_rebound_pct:.0f}"`% to `{python} int(q3_last['billion_dollar_episodes'])` episodes (`{python} f"{q3_last['episodes_per_year']:.1f}"` per year, totaling $`{python} f"{q3_last['total_damage_billions']:.1f}"` billion). Across all three decades together, `{python} q3_total_eps` episodes qualified as billion-dollar storms. 
 
-**Source:** 
+[^1]: Peralta, E. (2015, August 21). *Yes, The U.S. Is On A Historic Lucky Streak In Dodging Major Hurricanes.* NPR. https://www.npr.org/sections/thetwo-way/2015/08/21/433474250/yes-the-u-s-is-on-a-historic-lucky-streak-in-dodging-major-hurricanes.
+
+For P&C underwriting, this analysis illustrates that catastrophe rate should be evaluated over a longer backward-looking window rather than a recent trailing 10-year period: incorporating 20- and 30-year trends revealed that climate events like minor hiatuses can affect trends. Here, pricing off a quiet decade like 2006-2015 would downgrade the  `{python} f"{q3_last['episodes_per_year']:.1f}"` episode-per-year rate in the latter decade. To curb these missteps of treating lulls as signals of risk reductions, insurance underwriters should consider a more comprehensive outlook of storm events and damages. 
+
+**Caveat:** The NOAA records in our analysis contain total damages in nominal USD without inflation adjustment, which may affect the comparison of charges over decades.
+
+**Source:** `sql/queries/q10-billion-dollar-storms-decade.sql`, data through `{python} q3_newest_date`.
 
 
 ```{python}
@@ -477,13 +483,10 @@ q4_newest_date = str(df_q4["newest_event_date"].max())
 #| out-width: "100%"
 #| echo: false
 
+# 1. Select top 10 perils with lowest property damage per fatality and format bar labels
 top10_q4 = df_q4.head(10).copy()
 top10_q4["damage_k"] = top10_q4["damage_per_death_usd"] / 1e3
-# create function for bar labels on the actual plot
-# use lambda function with .apply to avoid for loop
-top10_q4["tier"] = top10_q4["damage_per_death_usd"].apply(
-    lambda v: "Under $10k / death" if v < 10000 else "$10k+ / death"
-)
+
 top10_q4["bar_label"] = top10_q4.apply(
     lambda r: (
         f" ${int(r['damage_per_death_usd']):,}/death · {int(r['total_deaths'])} deaths "
@@ -492,7 +495,7 @@ top10_q4["bar_label"] = top10_q4.apply(
     axis=1
 )
 
-# order bars from lowest damage per death at top to highest at bottom
+# Reverse categorical order so the lowest damage-per-death peril appears at the top after coord_flip()
 ordered_types = top10_q4["event_type"].tolist()[::-1]
 top10_q4["event_type"] = pd.Categorical(
     top10_q4["event_type"],
@@ -500,45 +503,44 @@ top10_q4["event_type"] = pd.Categorical(
     ordered=True
 )
 
+# 2. Plot horizontal bar chart in uniform steel blue (#17649a)
 plot_q4 = (
-    ggplot(top10_q4, aes(x="event_type", y="damage_k", fill="tier"))
-    + geom_col(width=0.62)
+    ggplot(top10_q4, aes(x="event_type", y="damage_k"))
+    + geom_col(fill="#17649a", width=0.62)
     + geom_text(
         aes(label="bar_label"),
         ha="left",
         size=8.5,
-        color="rgb(31, 45, 61)"
+        color="#1f2d3d"
     )
-    # get horizontal bar chart for visual purposes
     + coord_flip()
-    + scale_fill_manual(
-        values={
-            "Under $10k / death": "#b03a2e",
-            "$10k+ / death": "#17649a"
-        }
-    )
     + scale_y_continuous(
-        limits=(0, max(top10_q4["damage_k"]) * 1.55),
+        limits=(0, max(top10_q4["damage_k"]) * 1.85),
         labels=lambda vals: [f"${int(v):,}k" for v in vals]
     )
     + labs(
         title="Property Damage per Fatality Across Eight Target States",
         subtitle="Top 10 storm types with lowest property damage per death (minimum 5 deaths, 1996–2026)",
         x="Storm Type",
-        y="Property Damage per Fatality ($ Thousands, Nominal USD)",
-        fill="Damage-to-Fatality Tier"
+        y="Property Damage per Fatality ($ Thousands, Nominal USD)"
     )
     + theme_minimal()
     + theme(
-        figure_size=(8, 5),
-        legend_position="top",
+        figure_size=(8.5, 4.2),
         axis_text_y=element_text(rotation=0)
     )
 )
 
 plot_q4
+
 ```
 
-**Caveat:**
+Our analysis of billion-dollar storms captures storm event consequences through massive physical property damage; however, we also want to investigate weather risk through loss of life that may not be correlated with building destruction. We rank the top 10 storm types for our eight target states according to those with lowest property damage per fatality: this metric encapsulates scenarios where a storm's severity may be greater than what property damage alone would suggest. 
 
-**Source:**
+Our comparison across event types reveals that some storm types incur substantial loss of life without severe property damage: although median hazard across all deadly event types averaged $`{python} f"{q4_median_dmg_per_death_m:.2f}"` million in property damage per fatality, we found that heat and rip current event types caused nearly zero structural loss. In particular, we found that `{python} q4_first['event_type']` caused `{python} int(q4_first['total_deaths'])` direct and indirect deaths (ranking #`{python} int(q4_first['death_rank'])` in mortality) but only $`{python} f"{q4_first['total_property_damage_millions']:.2f}"` million in property damage (ranking #`{python} int(q4_first['damage_rank'])` in damages), which amounts to $`{python} f"{int(q4_first['damage_per_death_usd']):,}"` per fatality. By similar arguments, we found `{python} q4_second['event_type']`** (`{python} int(q4_second['total_deaths'])` deaths, rank #`{python} int(q4_second['death_rank'])`; $`{python} f"{int(q4_second['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_second['damage_rank'])`) and `{python} q4_third['event_type']` (`{python} int(q4_third['total_deaths'])` deaths, rank #`{python} int(q4_third['death_rank'])`; $`{python} f"{int(q4_third['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_third['damage_rank'])`). 
+
+From this analysis, we can conclude that looking solely at property damage of past storm events overlooks true risk by neglecting human loss. Some hazards may not cause structural damage but they may lead to medical, life, and workplace injury claims, which would be of concern to insurance underwriters for pricing policies and risk assessments. 
+
+**Caveat:** NOAA property damage is recorded by local emergency recovery estimates, so may be encoded as $0 rather than NULL when no actual structural damage survey was conducted.
+
+**Source:** `sql/queries/q11-under-counted-damage-deaths.sql`, data through `{python} q4_newest_date`.
