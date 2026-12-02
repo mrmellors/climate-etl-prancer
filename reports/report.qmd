@@ -318,14 +318,16 @@ with connect(team="prancer", autocommit=True) as conn:
             columns=[col.name for col in cur.description]
         )
 
-# 2. Prepare numeric types and summary variables for writing
+# 2. Prepare numeric types and summary variables for writing - these are variables that we want to refer to in the prose
 df_q3["period_order"] = df_q3["period_order"].astype(int)
 df_q3["billion_dollar_episodes"] = df_q3["billion_dollar_episodes"].astype(int)
 df_q3["episodes_per_year"] = df_q3["episodes_per_year"].astype(float)
 df_q3["total_damage_billions"] = df_q3["total_damage_billions"].astype(float)
 
+# ensure chronological order
 df_q3 = df_q3.sort_values("period_order").reset_index(drop=True)
 
+# extract individual decade rows 
 q3_first = df_q3.iloc[0]
 q3_mid = df_q3.iloc[1]
 q3_last = df_q3.iloc[2]
@@ -353,10 +355,12 @@ q3_newest_date = str(df_q3["newest_event_date"].max())
 #| fig-cap: "Billion-dollar storm episodes across three complete 10-year periods (1996–2005, 2006–2015, and 2016–2025) in the eight target states."
 #| out-width: "100%"
 #| echo: false
-
+# get numeric x-axis positions for plotting
 df_q3_plot = df_q3.copy()
 df_q3_plot["x_pos"] = list(range(len(df_q3_plot)))
 
+# create function for point labels on the actual plot
+# use lambda function with .apply to avoid for loop
 df_q3_plot["point_label"] = df_q3_plot.apply(
     lambda r: (
         f"{int(r['billion_dollar_episodes'])} episodes ({r['episodes_per_year']:.1f}/yr)\n"
@@ -365,18 +369,21 @@ df_q3_plot["point_label"] = df_q3_plot.apply(
     axis=1
 )
 
+# manual offset the y labels so that they don't overlap
 df_q3_plot["label_y"] = [
     df_q3_plot.loc[0, "billion_dollar_episodes"] + 2.5,
     df_q3_plot.loc[1, "billion_dollar_episodes"] - 2.8,
     df_q3_plot.loc[2, "billion_dollar_episodes"] + 2.5
 ]
 
+# create annotation that is a small callout bubble on the slope from decade 2 to decade 3
 callout_q3 = pd.DataFrame({
     "x": [1.38],
     "y": [(df_q3_plot.loc[1, "billion_dollar_episodes"] + df_q3_plot.loc[2, "billion_dollar_episodes"]) / 2 + 3.5],
     "text": [f"+{q3_rebound_pct:.0f}% surge after\n2006–2015 lull"]
 })
 
+# plot has trend line, shaded area underneath to convey proxy for amount (larger area = higher frequency)
 plot_q3 = (
     ggplot(df_q3_plot, aes(x="x_pos", y="billion_dollar_episodes"))
     + geom_area(fill="#edf3fa", alpha=0.85)
@@ -388,6 +395,7 @@ plot_q3 = (
         size=9,
         fontweight="bold"
     )
+    # add the callout label created above
     + geom_label(
         data=callout_q3,
         mapping=aes(x="x", y="y", label="text"),
@@ -442,7 +450,7 @@ with connect(team="prancer", autocommit=True) as conn:
             columns=[col.name for col in cur.description]
         )
 
-# 2. Prepare numeric types and summary variables for heading + prose
+# 2. Prepare numeric types and summary variables writing - these are variables that we want to refer to in the prose
 for col in ["event_count", "total_deaths", "death_rank", "damage_rank", "rank_gap"]:
     df_q4[col] = df_q4[col].astype(int)
 for col in ["total_property_damage_millions", "damage_per_death_usd"]:
@@ -471,6 +479,8 @@ q4_newest_date = str(df_q4["newest_event_date"].max())
 
 top10_q4 = df_q4.head(10).copy()
 top10_q4["damage_k"] = top10_q4["damage_per_death_usd"] / 1e3
+# create function for bar labels on the actual plot
+# use lambda function with .apply to avoid for loop
 top10_q4["tier"] = top10_q4["damage_per_death_usd"].apply(
     lambda v: "Under $10k / death" if v < 10000 else "$10k+ / death"
 )
@@ -482,7 +492,7 @@ top10_q4["bar_label"] = top10_q4.apply(
     axis=1
 )
 
-# Order bars from lowest damage per death at top to highest at bottom
+# order bars from lowest damage per death at top to highest at bottom
 ordered_types = top10_q4["event_type"].tolist()[::-1]
 top10_q4["event_type"] = pd.Categorical(
     top10_q4["event_type"],
@@ -497,8 +507,9 @@ plot_q4 = (
         aes(label="bar_label"),
         ha="left",
         size=8.5,
-        color="#1f2d3d"
+        color="rgb(31, 45, 61)"
     )
+    # get horizontal bar chart for visual purposes
     + coord_flip()
     + scale_fill_manual(
         values={
