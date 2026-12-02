@@ -26,8 +26,8 @@ JOIN prancer.states s
 JOIN state_areas a
     ON s.state_abbr = a.state
 WHERE e.event_type = 'Hail'
-    AND e.begin_ts >= '1996-01-01'
-    AND e.begin_ts < '2026-01-01'
+    AND e.begin_ts >= %s
+    AND e.begin_ts < %s
     AND s.state_abbr IN (
         'TX', 'LA', 'AL', 'GA',
         'FL', 'SC', 'NC', 'VA'
