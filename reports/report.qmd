@@ -65,16 +65,9 @@ from course_db import connect
 repo_root = Path.cwd().parent if Path.cwd().name == "reports" else Path.cwd()
 ```
 
-## Seasonal Hail Exposure
-
-**Client question:** *How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?*
-
- Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from `{python} start_year` to `{python} end_year`, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
-
-```{python, echo=FALSE}
-#| label: fig-hail-seasonality
-#| fig-cap: "Average daily hail event frequency by month and state, 1996–2025."
-#| echo: false
+```{python}
+#| label: set-dates
+#| include: false
 # Last 30 complete calendar years
 end_year = date.today().year - 1
 start_year = 1996
@@ -84,7 +77,19 @@ end_date = date(end_year, 12, 31)
 
 if start_date > end_date:
     raise ValueError("start_date must be before end_date")
+```
 
+## Seasonal Hail Exposure
+
+**Client question:** *How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?*
+
+ Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from `{python} start_year` to `{python} end_year`, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.
+
+```{python, echo=FALSE}
+#| label: fig-hail-seasonality
+#| fig-cap: "Average daily hail event frequency by month and state, 1996–2025."
+#| out-width: "100%"
+#| echo: false
 # 1. Query the database
 query = """
 WITH state_areas AS (
@@ -201,7 +206,7 @@ plot = (
     )
     + theme_minimal()
     + theme(
-        figure_size=(12, 5),
+        figure_size=(8, 5),
         axis_text_x=element_text(rotation=0)
     )
 )
@@ -321,9 +326,9 @@ df_q3["total_damage_billions"] = df_q3["total_damage_billions"].astype(float)
 
 df_q3 = df_q3.sort_values("period_order").reset_index(drop=True)
 
-q3_first = df_q3.iloc
-q3_mid = df_q3.iloc
-q3_last = df_q3.iloc
+q3_first = df_q3.iloc[0]
+q3_mid = df_q3.iloc[1]
+q3_last = df_q3.iloc[2]
 
 q3_total_eps = int(df_q3["billion_dollar_episodes"].sum())
 q3_overall_pct = (
@@ -346,6 +351,7 @@ q3_newest_date = str(df_q3["newest_event_date"].max())
 ```{python}
 #| label: fig-billion-dollar-decade
 #| fig-cap: "Billion-dollar storm episodes across three complete 10-year periods (1996–2005, 2006–2015, and 2016–2025) in the eight target states."
+#| out-width: "100%"
 #| echo: false
 
 df_q3_plot = df_q3.copy()
@@ -391,7 +397,7 @@ plot_q3 = (
         fontweight="bold"
     )
     + scale_x_continuous(
-        breaks=,
+        breaks=[0, 1, 2],
         labels=df_q3_plot["decade_period"].tolist(),
         limits=(-0.35, 2.35)
     )
@@ -406,7 +412,7 @@ plot_q3 = (
     )
     + theme_minimal()
     + theme(
-        figure_size=(12, 5),
+        figure_size=(8, 5),
         axis_text_x=element_text(rotation=0, size=10, weight="bold")
     )
 )
@@ -442,9 +448,9 @@ for col in ["event_count", "total_deaths", "death_rank", "damage_rank", "rank_ga
 for col in ["total_property_damage_millions", "damage_per_death_usd"]:
     df_q4[col] = df_q4[col].astype(float)
 
-q4_first = df_q4.iloc
-q4_second = df_q4.iloc
-q4_third = df_q4.iloc
+q4_first = df_q4.iloc[0]
+q4_second = df_q4.iloc[1]
+q4_third = df_q4.iloc[2]
 
 q4_top3 = df_q4.head(3)
 q4_top3_deaths = int(q4_top3["total_deaths"].sum())
@@ -459,7 +465,8 @@ q4_newest_date = str(df_q4["newest_event_date"].max())
 
 ```{python}
 #| label: fig-undercounted-deaths
-#| fig-cap: !expr f"Top 10 NOAA event types with the lowest property damage per fatality across the eight target states (minimum 5 deaths). Together, {q4_first['event_type']}, {q4_second['event_type']}, and {q4_third['event_type']} caused {q4_top3_deaths:,} combined deaths on just ${q4_top3_dmg_m:.2f}M in total property damage."
+#| fig-cap: "Top 10 NOAA event types with the lowest property damage per fatality across the eight target states (minimum 5 total deaths, 1996–2026). Rip Current, Heat, and Excessive Heat together account for over 1,500 deaths on less than $0.4M in reported property damage."
+#| out-width: "100%"
 #| echo: false
 
 top10_q4 = df_q4.head(10).copy()
@@ -512,7 +519,7 @@ plot_q4 = (
     )
     + theme_minimal()
     + theme(
-        figure_size=(12, 5),
+        figure_size=(8, 5),
         legend_position="top",
         axis_text_y=element_text(rotation=0)
     )
