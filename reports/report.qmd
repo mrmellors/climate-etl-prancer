@@ -567,7 +567,7 @@ Across `{python} f"{q1_total_episodes:,}"` recorded hurricane and flood episodes
 
 For P&C underwriting, increasing frequency may warrant reassessing expected claim volumes, whereas increasing severity and concentrated catastrophic losses may warrant adjustments to coverage limits, catastrophe reserves, and reinsurance arrangements. Underwriters should therefore consider both state-specific flood trends and exposure to extreme losses rather than relying exclusively on historical averages.
 
-**Caveat:** NOAA property damage estimates are recorded in nominal USD without inflation adjustment. We retain a decade-based structure to establish equal-length comparison periods and reduce short-term fluctuations; however, this does not eliminate inflationary effects. Increasing property values, population growth, and reporting practices may also influence observed losses. Additionally, NOAA episode identifiers may not capture the full extent of individual physical storms, and the decomposition describes financial losses rather than establishing causality. Lastly, we focused on data through 2025, because at the time of this report the year 2026 is incomplete and may not yet reflect the full extent of a years reported losses.
+**Caveat:** NOAA may record a single physical storm as multiple episodes across regions, affecting frequency and severity estimates, while increases in reported property damage do not necessarily indicate that storms are becoming more destructive.
 
 **Source:** `sql/queries/q12-flood-damage-frequency-severity-state.sql`, data through `{python} q1_newest_date`.
 
@@ -581,6 +581,7 @@ start_year = 1996
 
 start_date = date(start_year, 1, 1)
 end_date = date(end_year, 12, 31)
+q2_date = end_date.strftime("%Y-%m-%d")
 
 if start_date > end_date:
     raise ValueError("start_date must be before end_date")
@@ -777,7 +778,7 @@ These findings provide some insight into how insurers might account for seasonal
 
 **Caveat:** This analysis only considers the frequency of reported hail events, not the severity of those events or the resulting property damage, so higher hail frequency does not necessarily mean greater insured losses.
 
-**Source:** `sql/queries/q09-hail-seasonality.sql`, data through December 31, `{python} end_year`.
+**Source:** `sql/queries/q09-hail-seasonality.sql`, data through `{python} q2_date`.
 
 ```{python}
 #| label: data-q3
@@ -1013,7 +1014,7 @@ plot_q4
 
 Our analysis of billion-dollar storms captures storm event consequences through massive physical property damage; however, we also want to investigate weather risk through loss of life that may not be correlated with building destruction. We rank the top 10 storm types for our eight target states according to those with lowest property damage per fatality: this metric encapsulates scenarios where a storm's severity may be greater than what property damage alone would suggest. 
 
-Our comparison across event types reveals that some storm types incur substantial loss of life without severe property damage: although median hazard across all deadly event types averaged $`{python} f"{q4_median_dmg_per_death_m:.2f}"` million in property damage per fatality, we found that heat and rip current event types caused nearly zero structural loss. In particular, we found that `{python} q4_first['event_type']` caused `{python} int(q4_first['total_deaths'])` direct and indirect deaths (ranking #`{python} int(q4_first['death_rank'])` in mortality) but only $`{python} f"{q4_first['total_property_damage_millions']:.2f}"` million in property damage (ranking #`{python} int(q4_first['damage_rank'])` in damages), which amounts to $`{python} f"{int(q4_first['damage_per_death_usd']):,}"` per fatality. By similar arguments, we found `{python} q4_second['event_type']`** (`{python} int(q4_second['total_deaths'])` deaths, rank #`{python} int(q4_second['death_rank'])`; $`{python} f"{int(q4_second['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_second['damage_rank'])`) and `{python} q4_third['event_type']` (`{python} int(q4_third['total_deaths'])` deaths, rank #`{python} int(q4_third['death_rank'])`; $`{python} f"{int(q4_third['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_third['damage_rank'])`). 
+Our comparison across event types reveals that some storm types incur substantial loss of life without severe property damage: although median hazard across all deadly event types averaged $`{python} f"{q4_median_dmg_per_death_m:.2f}"` million in property damage per fatality, we found that heat and rip current event types caused nearly zero structural loss. In particular, we found that `{python} q4_first['event_type']` caused `{python} int(q4_first['total_deaths'])` direct and indirect deaths (ranking #`{python} int(q4_first['death_rank'])` in mortality) but virtually $`{python} f"{q4_first['total_property_damage_millions']:.0f}"` million in property damage (ranking #`{python} int(q4_first['damage_rank'])` in damages), which amounts to $`{python} f"{int(q4_first['damage_per_death_usd']):,}"` per fatality. By similar arguments, we found `{python} q4_second['event_type']` (`{python} int(q4_second['total_deaths'])` deaths, rank #`{python} int(q4_second['death_rank'])`; $`{python} f"{int(q4_second['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_second['damage_rank'])`) and `{python} q4_third['event_type']` (`{python} int(q4_third['total_deaths'])` deaths, rank #`{python} int(q4_third['death_rank'])`; $`{python} f"{int(q4_third['damage_per_death_usd']):,}"` per death, rank #`{python} int(q4_third['damage_rank'])`). 
 
 From this analysis, we can conclude that looking solely at property damage of past storm events overlooks true risk by neglecting human loss. Some hazards may not cause structural damage but they may lead to medical, life, and workplace injury claims, which would be of concern to insurance underwriters for pricing policies and risk assessments. 
 

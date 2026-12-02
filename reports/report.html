@@ -2204,7 +2204,7 @@ vertical-align: -.125em;
 <p><strong>Client question:</strong> <em>Which states saw the biggest rise in flood property damage, and is that rise driven by how often floods happen or how bad they are?</em></p>
 <p>To distinguish between flood frequency and financial severity, we compare state-level property damage across three complete decades from 1996–2025, focusing on changes between the earliest and most recent periods. We also examine the concentration of historical losses among extreme hurricane and flood episodes.</p>
 <div id="cell-fig-flood-damage-state" class="cell" data-execution_count="3">
-<div class="cell-output cell-output-display" data-execution_count="18">
+<div class="cell-output cell-output-display" data-execution_count="66">
 <div id="fig-flood-damage-state" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-flood-damage-state-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2220,7 +2220,7 @@ Figure 1: Change in nominal flood property damage by state between 1996–2005 
 <p>Our analysis identifies Texas as experiencing the largest change in flood property damage, from $0.98 billion to $47.03 billion. The next largest changes occurred in Louisiana and North Carolina, with changes of $+9.89 billion and $+2.89 billion, respectively.</p>
 <p>To understand why flood property damage has changed, we separate the increase in losses into two components: changes in how often floods occur (frequency) and changes in average property damage per flood episode (severity). This allows us to identify whether states are experiencing more frequent flooding, more costly flooding, or a combination of both.</p>
 <div id="cell-fig-flood-frequency-severity" class="cell" data-execution_count="4">
-<div class="cell-output cell-output-display" data-execution_count="19">
+<div class="cell-output cell-output-display" data-execution_count="67">
 <div id="fig-flood-frequency-severity" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-flood-frequency-severity-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2239,7 +2239,7 @@ Figure 2: Contribution of changing flood frequency and severity to property dam
 <h3 class="anchored" data-anchor-id="concentration-of-historical-losses-among-extreme-episodes">Concentration of historical losses among extreme episodes</h3>
 <p>Mean severity can obscure the disproportionate influence of catastrophic episodes. To examine this concentration, we rank hurricane and flood episodes by property damage and calculate their cumulative contribution to historical losses.</p>
 <div id="cell-fig-extreme-loss-concentration" class="cell" data-execution_count="5">
-<div class="cell-output cell-output-display" data-execution_count="20">
+<div class="cell-output cell-output-display" data-execution_count="68">
 <div id="fig-extreme-loss-concentration" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-extreme-loss-concentration-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2254,7 +2254,7 @@ Figure 3: Cumulative share of historical hurricane and flood property damage ac
 </div>
 <p>Across 10,648 recorded hurricane and flood episodes, total property damage amounted to $204.36 billion. The most damaging 1% of episodes accounted for 97.1% of losses, while the top 5% and 10% accounted for 99.7% and 99.9%, respectively. Just 7 episodes, representing 0.07% of recorded episodes, accounted for at least half of historical losses.</p>
 <p>For P&amp;C underwriting, increasing frequency may warrant reassessing expected claim volumes, whereas increasing severity and concentrated catastrophic losses may warrant adjustments to coverage limits, catastrophe reserves, and reinsurance arrangements. Underwriters should therefore consider both state-specific flood trends and exposure to extreme losses rather than relying exclusively on historical averages.</p>
-<p><strong>Caveat:</strong> NOAA property damage estimates are recorded in nominal USD without inflation adjustment. We retain a decade-based structure to establish equal-length comparison periods and reduce short-term fluctuations; however, this does not eliminate inflationary effects. Increasing property values, population growth, and reporting practices may also influence observed losses. Additionally, NOAA episode identifiers may not capture the full extent of individual physical storms, and the decomposition describes financial losses rather than establishing causality. Lastly, we focused on data through 2025, because at the time of this report the year 2026 is incomplete and may not yet reflect the full extent of a years reported losses.</p>
+<p><strong>Caveat:</strong> NOAA may record a single physical storm as multiple episodes across regions, affecting frequency and severity estimates, while increases in reported property damage do not necessarily indicate that storms are becoming more destructive.</p>
 <p><strong>Source:</strong> <code>sql/queries/q12-flood-damage-frequency-severity-state.sql</code>, data through 2025-12-04.</p>
 </section>
 </section>
@@ -2263,7 +2263,7 @@ Figure 3: Cumulative share of historical hurricane and flood property damage ac
 <p><strong>Client question:</strong> <em>How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?</em></p>
 <p>Given our focus on the southeastern United States, we investigated hail exposure across eight states: Texas, Louisiana, Alabama, Georgia, Florida, South Carolina, North Carolina, and Virginia. We investigated the average daily frequency of reported hail events by month and state from 1996 to 2025, normalized by the land area of each state. This normalization is important because a state like Texas may dominate the raw number of hail events simply due to its size. By accounting for land area, we can make more meaningful comparisons of hail-event frequency across states.</p>
 <div id="cell-fig-hail-seasonality" class="cell" data-execution_count="7">
-<div class="cell-output cell-output-display" data-execution_count="22">
+<div class="cell-output cell-output-display" data-execution_count="70">
 <div id="fig-hail-seasonality" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-hail-seasonality-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2281,13 +2281,13 @@ Figure 4: Average daily hail event frequency by month and state, 1996–2025.
 <p>Looking at the seasonal patterns more broadly, spring (March–May) has substantially higher reported hail frequency than winter (December–February). For example, North Carolina’s average daily hail-event density was approximately 40.13 times higher in spring than in winter, while Texas experienced approximately 13.71 times higher frequency. Overall, the visualization suggests that late spring and early summer are particularly important periods for hail exposure across the target states.</p>
 <p>These findings provide some insight into how insurers might account for seasonal weather risk when pricing homeowners insurance. Although homeowners insurance premiums are generally determined over an annual coverage period rather than adjusted each month, understanding when and where hail events are most frequent could help insurers better estimate expected losses and evaluate regional exposure. The differences between states also show why relying only on total event counts may not provide the full picture. While we have approximately 30 years of historical data, it could also be useful to examine a shorter, more recent period to determine whether these seasonal patterns have changed over time.</p>
 <p><strong>Caveat:</strong> This analysis only considers the frequency of reported hail events, not the severity of those events or the resulting property damage, so higher hail frequency does not necessarily mean greater insured losses.</p>
-<p><strong>Source:</strong> <code>sql/queries/q09-hail-seasonality.sql</code>, data through December 31, 2025.</p>
+<p><strong>Source:</strong> <code>sql/queries/q09-hail-seasonality.sql</code>, data through 2025-12-31.</p>
 </section>
 <section id="billion-dollar-storm-episodes-rose-56-from-16-in-19962005-to-25-in-20162025" class="level2">
 <h2 class="anchored" data-anchor-id="billion-dollar-storm-episodes-rose-56-from-16-in-19962005-to-25-in-20162025">Billion-dollar storm episodes rose 56% from 16 in 1996–2005 to 25 in 2016–2025</h2>
 <p><strong>Client question:</strong> <em>Is there a trend in billion-dollar storm events per decade?</em></p>
 <div id="cell-fig-billion-dollar-decade" class="cell" data-execution_count="13">
-<div class="cell-output cell-output-display" data-execution_count="28">
+<div class="cell-output cell-output-display" data-execution_count="76">
 <div id="fig-billion-dollar-decade" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-billion-dollar-decade-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2310,7 +2310,7 @@ Figure 5: Billion-dollar storm episodes across three complete 10-year periods (
 <h2 class="anchored" data-anchor-id="rip-current-4-in-deaths-27-in-property-damage-averages-1-per-fatality-across-841-deaths">Rip Current (#4 in deaths, #27 in property damage) averages $1 per fatality across 841 deaths</h2>
 <p><strong>Client question:</strong> <em>Which storm types are consistently under-counted in property damage relative to the deaths they cause?</em></p>
 <div id="cell-fig-undercounted-deaths" class="cell" data-execution_count="15">
-<div class="cell-output cell-output-display" data-execution_count="30">
+<div class="cell-output cell-output-display" data-execution_count="78">
 <div id="fig-undercounted-deaths" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-undercounted-deaths-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2324,7 +2324,7 @@ Figure 6: Top 10 NOAA event types with the lowest property damage per fatality 
 </div>
 </div>
 <p>Our analysis of billion-dollar storms captures storm event consequences through massive physical property damage; however, we also want to investigate weather risk through loss of life that may not be correlated with building destruction. We rank the top 10 storm types for our eight target states according to those with lowest property damage per fatality: this metric encapsulates scenarios where a storm’s severity may be greater than what property damage alone would suggest.</p>
-<p>Our comparison across event types reveals that some storm types incur substantial loss of life without severe property damage: although median hazard across all deadly event types averaged $2.24 million in property damage per fatality, we found that heat and rip current event types caused nearly zero structural loss. In particular, we found that Rip Current caused 841 direct and indirect deaths (ranking #4 in mortality) but only $0.00 million in property damage (ranking #27 in damages), which amounts to $1 per fatality. By similar arguments, we found Heat** (596 deaths, rank #5; $117 per death, rank #26) and Excessive Heat (109 deaths, rank #13; $2,661 per death, rank #25).</p>
+<p>Our comparison across event types reveals that some storm types incur substantial loss of life without severe property damage: although median hazard across all deadly event types averaged $2.24 million in property damage per fatality, we found that heat and rip current event types caused nearly zero structural loss. In particular, we found that Rip Current caused 841 direct and indirect deaths (ranking #4 in mortality) but virtually $0 million in property damage (ranking #27 in damages), which amounts to $1 per fatality. By similar arguments, we found Heat (596 deaths, rank #5; $117 per death, rank #26) and Excessive Heat (109 deaths, rank #13; $2,661 per death, rank #25).</p>
 <p>From this analysis, we can conclude that looking solely at property damage of past storm events overlooks true risk by neglecting human loss. Some hazards may not cause structural damage but they may lead to medical, life, and workplace injury claims, which would be of concern to insurance underwriters for pricing policies and risk assessments.</p>
 <p><strong>Caveat:</strong> NOAA property damage is recorded by local emergency recovery estimates, so may be encoded as $0 rather than NULL when no actual structural damage survey was conducted.</p>
 <p><strong>Source:</strong> <code>sql/queries/q11-under-counted-damage-deaths.sql</code>, data through 2026-08-31.</p>
